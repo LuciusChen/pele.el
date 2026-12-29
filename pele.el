@@ -24,6 +24,9 @@
 (require 'subr-x)
 (require 'pele-mode)
 
+(eval-when-compile
+  (require 'rx))
+
 (declare-function pele--native-submit "pele-native" (id source options timeout))
 (declare-function pele--native-poll "pele-native" ())
 (declare-function pele--native-cancel "pele-native" (id))
@@ -33,6 +36,7 @@
 (declare-function org-element-lineage "org-element" (datum types &optional with-self))
 (declare-function org-element-property "org-element" (property element))
 (declare-function org-element-parse-buffer "org-element" (&optional granularity visible-only))
+(declare-function org-element-cache-map "org-element")
 (declare-function org-element-map "org-element" (data types fun &optional info first-match no-recursion with-affiliated))
 (declare-function org-babel-where-is-src-block-result "ob-core" (&optional insert info hash))
 (declare-function org-babel-result-end "ob-core" ())
@@ -872,6 +876,11 @@ Each block is a plist with :begin, :end and :source."
   (add-hook 'change-major-mode-hook #'pele--inline-disable nil t)
   (pele--inline-refresh))
 
+(defconst pele--org-block-start-re (rx "#+begin_src")
+  "Regexp matching the opening line of an Org source block.
+Lets the element-cache walk jump between candidates.  Org keywords
+are case-insensitive, so searches must bind `case-fold-search'.")
+
 (defun pele--org-images ()
   "Return Org image overlays, including images suppressed by Pele."
   (seq-filter (lambda (overlay)
@@ -911,26 +920,32 @@ Only their display properties change; links, files and undo stay intact."
          (collect-results (and images (not (equal key (car pele--org-results)))))
          (regions (unless collect-results (cdr pele--org-results))))
     (prog1
-        ;; Source blocks are elements; paragraph objects are irrelevant here.
-        (org-element-map (org-element-parse-buffer 'element) 'src-block
-          (lambda (element)
-            (when (pele--language-p (org-element-property :language element))
-              (when collect-results
-                (save-excursion
-                  (goto-char (org-element-property :begin element))
-                  (when-let* ((result (org-babel-where-is-src-block-result)))
-                    (goto-char result)
-                    (forward-line 1)
-                    (push (cons (point) (org-babel-result-end)) regions))))
-              (list :begin (org-element-property :begin element)
-                    :end (save-excursion
-                           ;; Org's :end includes following blank lines. Keep the
-                           ;; preview at the closing line so input stays below it.
-                           (goto-char (org-element-property :end element))
-                           (skip-chars-backward " \t\r\n")
-                           (forward-line 1)
-                           (point))
-                    :source (org-element-property :value element)))))
+        ;; Walk Org's incremental element cache instead of re-parsing the
+        ;; whole buffer.
+        (let ((case-fold-search t))
+          (org-element-cache-map
+           (lambda (element)
+             (when (pele--language-p (org-element-property :language element))
+               (when collect-results
+                 (save-excursion
+                   (goto-char (org-element-property :begin element))
+                   (when-let* ((result (org-babel-where-is-src-block-result)))
+                     (goto-char result)
+                     (forward-line 1)
+                     (push (cons (point) (org-babel-result-end)) regions))))
+               (list :begin (org-element-property :begin element)
+                     :end (save-excursion
+                            ;; Org's :end includes following blank lines. Keep the
+                            ;; preview at the closing line so input stays below it.
+                            (goto-char (org-element-property :end element))
+                            (skip-chars-backward " \t\r\n")
+                            (forward-line 1)
+                            (point))
+                      :source (org-element-property :value element))))
+           :granularity 'element
+           :restrict-elements '(src-block)
+           :next-re pele--org-block-start-re
+           :fail-re pele--org-block-start-re))
       (when collect-results (setq pele--org-results (cons key regions)))
       (pele--org-display-results regions images))))
 
