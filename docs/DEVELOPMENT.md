@@ -25,7 +25,7 @@ Org and Markdown share one inline preview lifecycle: block collectors return `:b
 
 Markdown's optional source folding uses two overlays owned by the preview: one hides the body and one displays the anchor. Cursor and search updates use existing block bounds and cached results; they do not parse or render. The preview display hook updates folding when asynchronous results arrive, including failures, and preview deletion removes both source overlays.
 
-The preview loop encodes its settings key and measures the window once for all blocks. Cached image displays are reused until their image, fitted size or virtual cursor changes. Org collection parses elements only, preserving nested source blocks while skipping paragraph objects. Org result positions are keyed by the buffer's text modification counter and Babel results keyword; text edits invalidate them, while image refreshes and theme changes reuse them.
+The preview loop encodes its settings key and measures the window once for all blocks. Cached image displays are reused until their image, fitted size or virtual cursor changes. Org collection uses the incremental element cache when enabled, or parses elements only when it is disabled. Both paths preserve nested source blocks. Org result positions are keyed by the buffer's text modification counter and Babel results keyword; text edits invalidate them, while image refreshes and theme changes reuse them.
 
 The JavaScript runtime has a 128 MiB memory limit. The bridge caps source at 50,000 characters, edges at 5,000 and upstream SVG at 4,000,000 characters. It resolves scoped CSS variables and corner radii for Emacs SVG display while preserving Pele's paths, labels and dimensions.
 
@@ -65,7 +65,7 @@ The `Native packages` workflow builds and verifies macOS and Linux bundles for A
 
 `pele-module.el` verifies the archive checksum and every manifest file, along with the exact Elisp version, platform and module ABI. Installation moves a verified staging directory into the module cache; failure preserves the old copy. See the README for download policies and user commands.
 
-On macOS, `make package` produces a stripped, ad-hoc signed archive in `dist/`, together with a SHA-256 file. Release builds target macOS 12+ using `MACOSX_DEPLOYMENT_TARGET=12.0`; they link only to system Core Text, Core Foundation and libSystem. The packager rejects Homebrew library dependencies. The workflow runs Lisp tests before packaging and renderer/corpus tests against the extracted bundle, so each suite runs once.
+On macOS, `make package` produces a stripped, ad-hoc signed archive in `dist/`, together with a SHA-256 file. Release builds target macOS 12+ using `MACOSX_DEPLOYMENT_TARGET=12.0`; they link only to system Core Text, Core Foundation and libSystem. The packager rejects Homebrew library dependencies. The workflow installs Homebrew's prebuilt `emacs-app` cask on both architectures and uses its bundled module header. It runs Lisp tests before packaging and renderer/corpus tests against the extracted bundle, so each suite runs once.
 
 For Linux, run:
 

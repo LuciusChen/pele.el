@@ -310,6 +310,22 @@
     (goto-char (point-min)) (search-forward "A -->")
     (should (equal "flowchart LR\nA --> B\n" (pele--source-at-point)))))
 
+(ert-deftest pele-org-collects-blocks-with-and-without-cache ()
+  (dolist (cache '(t nil))
+    (let ((org-element-use-cache cache))
+      (with-temp-buffer
+        (org-mode)
+        (insert "* Notes\n#+BEGIN_SRC mermaid\ninfo\n#+END_SRC\n\n"
+                "#+begin_src text\nLiteral text\n#+end_src\n")
+        (should (equal '("info\n")
+                       (mapcar (lambda (block) (plist-get block :source)) (pele--org-blocks))))
+        (goto-char (point-min)) (search-forward "info") (replace-match "flowchart LR\nA-->B")
+        (should (equal '("flowchart LR\nA-->B\n")
+                       (mapcar (lambda (block) (plist-get block :source)) (pele--org-blocks))))
+        (goto-char (point-min)) (search-forward "mermaid") (replace-match "text")
+        (should-not (pele--org-blocks))
+        (should (eq cache org-element-use-cache))))))
+
 (ert-deftest pele-org-supports-pele-source-blocks ()
   (skip-unless (image-type-available-p 'svg))
   (with-temp-buffer

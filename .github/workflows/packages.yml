@@ -19,12 +19,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       MACOSX_DEPLOYMENT_TARGET: '12.0'
+      EMACS_INCLUDE: /Applications/Emacs.app/Contents/Resources/include
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Install Emacs
-        run: brew install emacs
+        run: brew install --cask emacs-app
       - name: Build, test and package
         run: make -j2 test-lisp package
       - name: Verify the relocated module
